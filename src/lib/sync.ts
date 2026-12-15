@@ -169,6 +169,19 @@ function mergeSettings(local: Prefs, remote: Prefs, base: Prefs | null): Prefs {
   return local;
 }
 
+export function reconcileSetItems(existing: SetItem[], lines: string[], makeId: () => string): SetItem[] {
+  const idsByBody = new Map<string, string[]>();
+  for (const item of existing) {
+    const queue = idsByBody.get(item.body);
+    if (queue) queue.push(item.id);
+    else idsByBody.set(item.body, [item.id]);
+  }
+  return lines.map((body) => {
+    const reused = idsByBody.get(body)?.shift();
+    return { id: reused ?? makeId(), body };
+  });
+}
+
 export function mergeSnapshots(local: LocalSnapshot, remote: LocalSnapshot, base: LocalSnapshot | null): LocalSnapshot {
   return {
     sets: mergeSets(local.sets, remote.sets, base?.sets ?? null),

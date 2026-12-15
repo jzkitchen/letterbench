@@ -9,7 +9,8 @@ import {
 import { repo } from "../lib/db";
 import { messageOf } from "../lib/format";
 import { readPrefs, writePrefs } from "../lib/prefs";
-import { syncNow } from "../lib/sync-client";
+import { mergeSnapshots } from "../lib/sync";
+import { clearSyncBase, syncNow } from "../lib/sync-client";
 
 export function BackupPanel({ onRestored }: { onRestored: () => void }) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -55,20 +56,36 @@ export function BackupPanel({ onRestored }: { onRestored: () => void }) {
     }
   }
 
-  async function restore() {
+  async function restore(mode: "merge" | "replace") {
     if (!plan) return;
     setBusy(true);
     setError(null);
     try {
       const store = await repo();
-      if (plan.replaceSets || plan.replaceSessions) {
-        const [sets, sessions] = await Promise.all([store.loadSets(), store.loadSessions()]);
-        await store.replaceAll(plan.replaceSets ? plan.sets : sets, plan.replaceSessions ? plan.sessions : sessions);
+      const [sets, sessions] = await Promise.all([store.loadSets(), store.loadSessions()]);
+      const currentPrefs = readPrefs();
+      if (mode === "merge") {
+        const merged = mergeSnapshots(
+          { sets, sessions, settings: currentPrefs },
+          {
+            sets: plan.replaceSets ? plan.sets : sets,
+            sessions: plan.replaceSessions ? plan.sessions : sessions,
+            settings: plan.settings ?? currentPrefs,
+          },
+          null,
+        );
+        await store.replaceAll(merged.sets, merged.sessions);
+        if (plan.settings) writePrefs(plan.settings);
+      } else {
+        if (plan.replaceSets || plan.replaceSessions) {
+          await store.replaceAll(plan.replaceSets ? plan.sets : sets, plan.replaceSessions ? plan.sessions : sessions);
+        }
+        if (plan.settings) writePrefs(plan.settings);
+        clearSyncBase();
       }
-      if (plan.settings) writePrefs(plan.settings);
       await syncNow();
       setPlan(null);
-      setStatus("Backup restored on this device.");
+      setStatus(mode === "merge" ? "Backup merged on this device." : "Backup restored on this device.");
       onRestored();
     } catch (reason) {
       setError(messageOf(reason));
@@ -103,7 +120,10 @@ export function BackupPanel({ onRestored }: { onRestored: () => void }) {
         />
         {plan ? (
           <div className="grid gap-3">
-            <p>Restore this backup? This replaces matching data on this device ({planSummary(plan)}).</p>
+            <p>
+              Import this backup ({planSummary(plan)})? Merge adds missing sets and results without deleting existing
+              data.
+            </p>
             {plan.warnings.length > 0 ? (
               <ul className="grid gap-1 text-sm text-muted">
                 {plan.warnings.slice(0, 6).map((warning) => (
@@ -111,12 +131,15 @@ export function BackupPanel({ onRestored }: { onRestored: () => void }) {
                 ))}
               </ul>
             ) : null}
-            <div className="grid grid-cols-2 gap-2">
-              <button type="button" className="btn btn-secondary" onClick={() => setPlan(null)} disabled={busy}>
-                Cancel
+            <div className="grid gap-2 sm:grid-cols-3">
+              <button type="button" className="btn btn-primary" onClick={() => void restore("merge")} disabled={busy}>
+                {busy ? "Importing…" : "Merge"}
               </button>
-              <button type="button" className="btn btn-primary" onClick={() => void restore()} disabled={busy}>
-                {busy ? "Restoring…" : "Replace"}
+              <button type="button" className="btn btn-secondary" onClick={() => void restore("replace")} disabled={busy}>
+                Replace
+              </button>
+              <button type="button" className="btn btn-ghost" onClick={() => setPlan(null)} disabled={busy}>
+                Cancel
               </button>
             </div>
           </div>

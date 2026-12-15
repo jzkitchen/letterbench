@@ -1,5 +1,5 @@
 import { createId } from "./ids";
-import { grade } from "./puzzle";
+import { grade, shuffle } from "./puzzle";
 import type {
   Attempt,
   AttemptRequest,
@@ -24,10 +24,12 @@ export function createSession(
   itemIds: string[],
   prefs: Prefs,
   now = new Date(),
+  rng: () => number = Math.random,
 ): Session {
   const chosen = new Set(itemIds);
-  const items = set.items.filter((item) => chosen.has(item.id));
-  if (items.length === 0) throw new Error("Choose at least one line.");
+  const selected = set.items.filter((item) => chosen.has(item.id));
+  if (selected.length === 0) throw new Error("Choose at least one line.");
+  const items = shuffle(selected, rng);
   const iso = now.toISOString();
   return {
     id: createId(),
@@ -125,7 +127,6 @@ export function summarize(sets: DictationSet[], sessions: Session[]): HomeData {
   const recent = sessions
     .filter((session): session is Session & { finishedAt: string } => session.finishedAt != null)
     .sort((left, right) => right.finishedAt.localeCompare(left.finishedAt))
-    .slice(0, 20)
     .map((session) => ({
       id: session.id,
       title: session.title,
