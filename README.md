@@ -10,11 +10,9 @@ The app is a static PWA. Sets, in-progress sessions, results, and voice settings
 
 1. Open https://jzkitchen.github.io/letterbench/.
 2. On **Your sets**, choose **Restore** and pick one JSON file.
-3. Check the summary, then choose **Replace**.
+3. Check the summary, then choose **Merge** (recommended, adds missing data without deleting existing records) or **Replace**.
 
-Restore replaces the sets and sessions contained in the file. Voice settings are replaced only when the file includes them. A sample round is never written into the file.
-
-**Backup** downloads `letterbench-backup-YYYY-MM-DD.json` for the data currently on this device.
+**Backup** downloads `letterbench-backup-YYYY-MM-DD.json` for the data currently on this device. A sample round is never written into the file.
 
 ## Backup file
 
@@ -80,21 +78,21 @@ On import, a session listed in both `sessions` and `results` is kept from `sessi
 
 Deleting a set removes its unfinished session and leaves finished results in place.
 
-The home set list is newest first: `updatedAt`, then `createdAt`.
+The home set list is newest first: `updatedAt`, then `createdAt`. Starting a dictation shuffles the selected lines by default. Home loads local data immediately and syncs in the background, and all finished results can be expanded from Recent results.
 
 ## Online copy
 
 Opening the site, or returning to it, refreshes from the online store. Local edits upload on their own. Reads and writes are public; there is no family password. Backup and Restore still use a JSON file on this device.
 
-If two devices change different sets or sessions around the same time, each record is kept by its newer `updatedAt` (then `createdAt`). A delete stays deleted when the other copy has not edited that record. Voice settings follow the device that changed them.
+If two devices change different sets or sessions around the same time, each record is kept by its newer `updatedAt` (then `createdAt`). A delete stays deleted when the other copy has not edited that record. Voice settings follow the device that changed them. Uploads use `ETag` / `If-Match` optimistic concurrency checks and retry automatically on conflict.
 
 The Worker URL defaults to `https://letterbench-api.eyeshadow-lee.workers.dev`. Set `VITE_LETTERBENCH_API` to point a build at a different Worker.
 
 ### Worker
 
-`letterbench-api` is already deployed. Public reads and writes are at `https://letterbench-api.eyeshadow-lee.workers.dev`. The KV namespace `letterbench-store` already exists; `worker/wrangler.toml` binds it as `STORE` with id `1af14f4ad2ca4bb28bd5b84cd42cbb76`.
+`letterbench-api` is deployed with public reads and writes at `https://letterbench-api.eyeshadow-lee.workers.dev`. The KV namespace `letterbench-store` is bound as `STORE` (`1af14f4ad2ca4bb28bd5b84cd42cbb76`). Before overwriting `store`, the Worker saves the previous copy to `backup:prev` and keeps daily snapshots (`backup:YYYY-MM-DD`, 30-day retention), and rejects unexpected wipes or large drops in sets or finished records.
 
-Never commit a token or the store contents. CORS allows `https://jzkitchen.github.io`. The updated Worker source in this repo still needs to be deployed before public writes are live.
+Never commit a token or the store contents. CORS allows `https://jzkitchen.github.io` and localhost.
 
 ## Develop
 

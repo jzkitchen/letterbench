@@ -16,14 +16,19 @@ const set: DictationSet = {
 };
 
 describe("sessions", () => {
-  it("keeps selected lines in set order and scores them", () => {
-    const session = createSession(set, ["b", "a"], prefs, new Date("2026-11-25T09:01:00.000Z"));
-    expect(session.items.map((item) => item.prompt)).toEqual(["apple", "because"]);
-    const first = applyAttempt(session, { position: 0, letters: "apple", durationMs: 1200 }, new Date("2026-11-25T09:02:00.000Z"));
+  it("shuffles selected lines by default and scores them", () => {
+    const session = createSession(set, ["b", "a"], prefs, new Date("2026-11-25T09:01:00.000Z"), () => 0);
+    expect(session.items.map((item) => item.prompt)).toEqual(["because", "apple"]);
+    expect(session.items.map((item) => item.position)).toEqual([0, 1]);
+    const first = applyAttempt(
+      session,
+      { position: 0, letters: "because", durationMs: 1200 },
+      new Date("2026-11-25T09:02:00.000Z"),
+    );
     expect(first.result).toMatchObject({ ok: true, correct: true, finished: false, attempts: null });
     const second = applyAttempt(
       first.session,
-      { position: 1, letters: "becuase", durationMs: 3400 },
+      { position: 1, letters: "aple", durationMs: 3400 },
       new Date("2026-11-25T09:03:00.000Z"),
     );
     expect(second.result).toMatchObject({ ok: true, correct: false, finished: true });
@@ -31,8 +36,8 @@ describe("sessions", () => {
     if (second.result.ok) expect(second.result.attempts).toHaveLength(2);
   });
 
-  it("summarizes in-progress work, last scores, and recent results", () => {
-    const session = createSession(set, ["a", "b"], prefs, new Date("2026-11-25T09:01:00.000Z"));
+  it("summarizes in-progress work, last scores, and all finished results", () => {
+    const session = createSession(set, ["a", "b"], prefs, new Date("2026-11-25T09:01:00.000Z"), () => 0.99);
     const done = applyAttempt(
       applyAttempt(session, { position: 0, letters: "apple", durationMs: 1000 }).session,
       { position: 1, letters: "because", durationMs: 2000 },
@@ -42,6 +47,23 @@ describe("sessions", () => {
     expect(home.inProgress.map((item) => item.id)).toEqual([open.id]);
     expect(home.collections[0]).toMatchObject({ lastCorrect: 2, lastTotal: 2, itemCount: 2 });
     expect(home.recent[0]).toMatchObject({ correctCount: 2, itemCount: 2, totalMs: 3000 });
+  });
+
+  it("returns more than 20 finished results sorted newest first", () => {
+    const finished = Array.from({ length: 25 }, (_, index) => {
+      const minute = String(index).padStart(2, "0");
+      const created = new Date(`2026-11-25T09:${minute}:00.000Z`);
+      const session = createSession(set, ["a"], prefs, created);
+      return applyAttempt(
+        session,
+        { position: 0, letters: "apple", durationMs: 1000 },
+        new Date(`2026-11-25T09:${minute}:30.000Z`),
+      ).session;
+    });
+    const home = summarize([set], finished);
+    expect(home.recent).toHaveLength(25);
+    expect(home.recent[0]?.finishedAt).toBe("2026-11-25T09:24:30.000Z");
+    expect(home.recent[24]?.finishedAt).toBe("2026-11-25T09:00:30.000Z");
   });
 
   it("lists sets newest first, using createdAt when updatedAt matches", () => {

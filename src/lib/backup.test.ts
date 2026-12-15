@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { BackupError, buildBackup, parseBackup, parseBackupText } from "./backup";
-import { createSession } from "./sessions";
+import { BackupError, buildBackup, buildSyncBackup, parseBackup, parseBackupText } from "./backup";
+import { applyAttempt, createSession } from "./sessions";
 import type { DictationSet, Prefs } from "./types";
 
 const settings: Prefs = { gender: "male", accent: "uk", rate: 1 };
@@ -58,6 +58,20 @@ describe("backup", () => {
       finishedAt: "2026-11-25T09:29:00.000Z",
     });
     expect(plan.sessions[0]?.items[0]?.prompt).toBe("apple");
+  });
+
+  it("compacts sync payloads without losing finished sessions", () => {
+    const session = applyAttempt(
+      createSession(set, ["item-1"], settings, new Date("2026-11-25T09:01:00.000Z")),
+      { position: 0, letters: "apple", durationMs: 1200 },
+      new Date("2026-11-25T09:02:00.000Z"),
+    ).session;
+    const syncFile = buildSyncBackup([set], [session], settings, new Date("2026-11-25T09:05:00.000Z"));
+    expect(syncFile.results).toEqual([]);
+    expect(syncFile.sessions).toHaveLength(1);
+    const plan = parseBackup(JSON.parse(JSON.stringify(syncFile)) as unknown);
+    expect(plan.sessions).toEqual([session]);
+    expect(plan.sessions[0]?.finishedAt).toBe("2026-11-25T09:02:00.000Z");
   });
 
   it("rejects a file that is not a backup", () => {

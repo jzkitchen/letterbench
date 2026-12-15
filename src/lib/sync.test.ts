@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_PREFS } from "./prefs";
-import { decideSync, type LocalSnapshot } from "./sync";
+import { decideSync, reconcileSetItems, type LocalSnapshot } from "./sync";
 import type { DictationSet, Session } from "./types";
 
 const settings = DEFAULT_PREFS;
@@ -85,5 +85,36 @@ describe("automatic sync", () => {
   it("does nothing when the copies already match", () => {
     const week = set("week", "2026-11-20T00:00:00.000Z");
     expect(decideSync(snap([week]), remote([week]), snap([week])).kind).toBe("idle");
+  });
+
+  it("preserves existing item IDs across edits so concurrent additions merge without duplicates", () => {
+    const original: DictationSet = {
+      id: "ch1",
+      title: "Chapter 1",
+      createdAt: "2026-11-20T00:00:00.000Z",
+      updatedAt: "2026-11-20T00:00:00.000Z",
+      items: [
+        { id: "i1", body: "apple" },
+        { id: "i2", body: "banana" },
+      ],
+    };
+    let seq = 0;
+    const nextId = () => `new-${++seq}`;
+    const localEdited: DictationSet = {
+      ...original,
+      updatedAt: "2026-11-25T10:00:00.000Z",
+      items: reconcileSetItems(original.items, ["apple", "banana", "cherry"], nextId),
+    };
+    const remoteEdited: DictationSet = {
+      ...original,
+      updatedAt: "2026-11-25T09:00:00.000Z",
+      items: reconcileSetItems(original.items, ["apple", "banana", "date"], () => "remote-new-1"),
+    };
+    expect(localEdited.items.slice(0, 2)).toEqual(original.items);
+    const decision = decideSync(snap([localEdited]), remote([remoteEdited]), snap([original]));
+    expect(decision.kind).toBe("apply");
+    if (decision.kind === "apply") {
+      expect(decision.merged.sets[0]?.items.map((item) => item.body)).toEqual(["apple", "banana", "cherry", "date"]);
+    }
   });
 });

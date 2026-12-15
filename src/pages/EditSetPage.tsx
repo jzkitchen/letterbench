@@ -5,6 +5,7 @@ import { Loading, Shell } from "../components/Shell";
 import { repo } from "../lib/db";
 import { messageOf } from "../lib/format";
 import { createId } from "../lib/ids";
+import { reconcileSetItems } from "../lib/sync";
 import { syncNow } from "../lib/sync-client";
 import type { DictationSet } from "../lib/types";
 
@@ -60,7 +61,7 @@ export function EditSetPage() {
                 ...set,
                 title,
                 updatedAt: new Date().toISOString(),
-                items: lines.map((body) => ({ id: createId(), body })),
+                items: reconcileSetItems(set.items, lines, createId),
               });
               await syncNow();
               await navigate(`/sets/${set.id}`);

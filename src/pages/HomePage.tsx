@@ -8,17 +8,19 @@ import { summarize } from "../lib/sessions";
 import { syncNow } from "../lib/sync-client";
 import type { HomeData } from "../lib/types";
 
+const INITIAL_RECENT_COUNT = 20;
+
 export function HomePage() {
   const [tick, setTick] = useState(0);
   const [data, setData] = useState<HomeData | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [showAllResults, setShowAllResults] = useState(false);
 
   useEffect(() => {
     let cancel = false;
     setError(null);
     repo()
       .then(async (store) => {
-        await syncNow();
         const [sets, sessions] = await Promise.all([store.loadSets(), store.loadSessions()]);
         return summarize(sets, sessions);
       })
@@ -34,17 +36,25 @@ export function HomePage() {
   }, [tick]);
 
   useEffect(() => {
+    let cancel = false;
+    void syncNow().then((phase) => {
+      if (!cancel && phase === "updated") setTick((value) => value + 1);
+    });
     const reload = () => setTick((value) => value + 1);
     window.addEventListener("letterbench-synced", reload);
-    return () => window.removeEventListener("letterbench-synced", reload);
+    return () => {
+      cancel = true;
+      window.removeEventListener("letterbench-synced", reload);
+    };
   }, []);
 
   async function discard(id: string) {
     try {
       const store = await repo();
       await store.deleteSession(id);
-      await syncNow();
       setTick((value) => value + 1);
+      const phase = await syncNow();
+      if (phase === "updated") setTick((value) => value + 1);
     } catch (reason) {
       setError(messageOf(reason));
     }
@@ -123,9 +133,9 @@ export function HomePage() {
           )}
           {data.recent.length > 0 ? (
             <section className="grid gap-2">
-              <h2 className="text-sm font-medium text-muted">Recent results</h2>
+              <h2 className="text-sm font-medium text-muted">Recent results ({data.recent.length})</h2>
               <ul className="grid gap-2">
-                {data.recent.map((result) => (
+                {(showAllResults ? data.recent : data.recent.slice(0, INITIAL_RECENT_COUNT)).map((result) => (
                   <li key={result.id}>
                     <Link
                       to={`/results/${result.id}`}
@@ -143,6 +153,17 @@ export function HomePage() {
                   </li>
                 ))}
               </ul>
+              {data.recent.length > INITIAL_RECENT_COUNT ? (
+                <button
+                  type="button"
+                  className="btn btn-secondary w-full"
+                  onClick={() => setShowAllResults((value) => !value)}
+                >
+                  {showAllResults
+                    ? `Show recent ${INITIAL_RECENT_COUNT}`
+                    : `Show all ${data.recent.length} results`}
+                </button>
+              ) : null}
             </section>
           ) : null}
           <BackupPanel onRestored={() => setTick((value) => value + 1)} />

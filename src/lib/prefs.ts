@@ -36,5 +36,9 @@ export function readPrefs(): Prefs {
 export function writePrefs(prefs: Prefs): void {
   if (typeof localStorage === "undefined") return;
   const next = normalizePrefs(prefs) ?? DEFAULT_PREFS;
-  localStorage.setItem(PREFS_KEY, JSON.stringify(next));
+  try {
+    localStorage.setItem(PREFS_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage quota errors so voice preference writes never interrupt practice or sync.
+  }
 }

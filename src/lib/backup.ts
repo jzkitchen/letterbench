@@ -53,6 +53,23 @@ export function buildBackup(
   };
 }
 
+export function buildSyncBackup(
+  sets: DictationSet[],
+  sessions: Session[],
+  settings: Prefs,
+  now = new Date(),
+): BackupFile {
+  return {
+    version: BACKUP_VERSION,
+    app: "letterbench",
+    exportedAt: now.toISOString(),
+    settings,
+    sets,
+    sessions,
+    results: [],
+  };
+}
+
 export function backupFilename(now = new Date()): string {
   const year = now.getFullYear();
   const month = String(now.getMonth() + 1).padStart(2, "0");
