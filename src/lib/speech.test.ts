@@ -79,8 +79,9 @@ describe("word-by-word speech", () => {
   });
 
   it("scales pause duration inversely with speech rate", () => {
-    expect(wordPauseMs(0.4)).toBeGreaterThan(wordPauseMs(0.85));
-    expect(wordPauseMs(0.85)).toBeGreaterThan(wordPauseMs(1.3));
+    expect(wordPauseMs(0.4)).toBe(1430);
+    expect(wordPauseMs(0.85)).toBe(1115);
+    expect(wordPauseMs(1.3)).toBe(800);
   });
 
   it("speaks words sequentially with pauses and stops on cancelSpeech", () => {
