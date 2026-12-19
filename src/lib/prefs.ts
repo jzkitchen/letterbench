@@ -1,6 +1,8 @@
 import type { Prefs } from "./types";
 
 export const PREFS_KEY = "letterbench-prefs";
+export const MIN_RATE = 0.4;
+export const MAX_RATE = 1.3;
 
 export const DEFAULT_PREFS: Prefs = {
   gender: "female",
@@ -11,7 +13,7 @@ export const DEFAULT_PREFS: Prefs = {
 export function clampRate(rate: number): number {
   if (!Number.isFinite(rate)) return DEFAULT_PREFS.rate;
   const stepped = Math.round(rate * 20) / 20;
-  return Math.min(1.3, Math.max(0.6, stepped));
+  return Math.min(MAX_RATE, Math.max(MIN_RATE, stepped));
 }
 
 export function normalizePrefs(value: unknown): Prefs | null {

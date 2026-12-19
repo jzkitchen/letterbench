@@ -18,7 +18,8 @@ describe("prefs", () => {
   it("clamps and steps the rate", () => {
     expect(clampRate(0.85)).toBe(0.85);
     expect(clampRate(2)).toBe(1.3);
-    expect(clampRate(0.1)).toBe(0.6);
+    expect(clampRate(0.4)).toBe(0.4);
+    expect(clampRate(0.1)).toBe(0.4);
     expect(clampRate(Number.NaN)).toBe(0.85);
     expect(normalizePrefs({ gender: "male", accent: "uk", rate: "1" })).toEqual({
       gender: "male",

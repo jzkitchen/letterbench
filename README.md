@@ -63,7 +63,7 @@ The app is a static PWA. Sets, in-progress sessions, results, and voice settings
 | `version` | `1` |
 | `app` | `"letterbench"` |
 | `exportedAt` | ISO-8601 time of the export |
-| `settings` | Voice prefs. `gender` is `female` or `male`, `accent` is `us` or `uk`, `rate` is `0.6`–`1.3` in steps of `0.05`. Defaults are female, us, `0.85`. |
+| `settings` | Voice prefs. `gender` is `female` or `male`, `accent` is `us` or `uk`, `rate` is `0.4`–`1.3` in steps of `0.05`. Defaults are female, us, `0.85`. |
 | `sets` | Dictation lists. One item per line in `items[].body`. |
 | `sessions` | Every practice session. `finishedAt: null` means it is still in progress. |
 | `results` | Finished sessions only, same object shape as `sessions`. Included so a file that stores results separately still imports. |

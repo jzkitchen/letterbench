@@ -1,6 +1,6 @@
 import { VolumeIcon } from "./Icons";
 import { formatDuration } from "../lib/format";
-import { speak } from "../lib/speech";
+import { speak, speakWordByWord, splitSpeechWords } from "../lib/speech";
 import { useVoices } from "../lib/useVoices";
 import type { Attempt, Prefs } from "../lib/types";
 
@@ -37,23 +37,47 @@ export function ResultSheet({
         {missed.length === 0 ? (
           <p className="panel text-ink">Every word was right.</p>
         ) : (
-          missed.map((attempt) => (
-            <article className="panel grid gap-2" key={attempt.position}>
-              <p className="font-display text-2xl font-medium">{attempt.prompt}</p>
-              <p className="text-sm text-muted">
-                You wrote <span className="text-bad">{attempt.answer}</span>
-                <span className="nums"> · {formatDuration(attempt.durationMs)}</span>
-              </p>
-              <button
-                type="button"
-                className="btn btn-secondary w-full"
-                onClick={() => speak(attempt.prompt, prefs, voices)}
-              >
-                <VolumeIcon className="size-5" />
-                Listen
-              </button>
-            </article>
-          ))
+          missed.map((attempt) => {
+            const isSentence = splitSpeechWords(attempt.prompt).length > 1;
+            return (
+              <article className="panel grid gap-2" key={attempt.position}>
+                <p className="font-display text-2xl font-medium">{attempt.prompt}</p>
+                <p className="text-sm text-muted">
+                  You wrote <span className="text-bad">{attempt.answer}</span>
+                  <span className="nums"> · {formatDuration(attempt.durationMs)}</span>
+                </p>
+                {isSentence ? (
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <button
+                      type="button"
+                      className="btn btn-secondary w-full"
+                      onClick={() => speak(attempt.prompt, prefs, voices)}
+                    >
+                      <VolumeIcon className="size-5" />
+                      Listen
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-secondary w-full"
+                      onClick={() => speakWordByWord(attempt.prompt, prefs, voices)}
+                    >
+                      <VolumeIcon className="size-5" />
+                      Word by word
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn-secondary w-full"
+                    onClick={() => speak(attempt.prompt, prefs, voices)}
+                  >
+                    <VolumeIcon className="size-5" />
+                    Listen
+                  </button>
+                )}
+              </article>
+            );
+          })
         )}
       </section>
       {correct.length > 0 ? (

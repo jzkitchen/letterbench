@@ -8,7 +8,7 @@ import { messageOf } from "../lib/format";
 import { readPrefs, writePrefs } from "../lib/prefs";
 import { createSession } from "../lib/sessions";
 import { scheduleSync, syncNow } from "../lib/sync-client";
-import { cancelSpeech, chooseVoice, speak, voiceNote } from "../lib/speech";
+import { cancelSpeech, chooseVoice, speak, speakWordByWord, splitSpeechWords, voiceNote } from "../lib/speech";
 import type { DictationSet, Prefs } from "../lib/types";
 import { useVoices } from "../lib/useVoices";
 
@@ -110,6 +110,7 @@ export function SetPage() {
           note={ready ? voiceNote(chooseVoice(voices, prefs), voices.length > 0) : null}
           onPrefs={updatePrefs}
           onHear={(text) => speak(text, prefs, voices)}
+          onHearSlow={(text) => speakWordByWord(text, prefs, voices)}
           onBack={() => {
             cancelSpeech();
             setReviewing(false);
@@ -226,6 +227,7 @@ function Review({
   note,
   onPrefs,
   onHear,
+  onHearSlow,
   onBack,
 }: {
   title: string;
@@ -234,6 +236,7 @@ function Review({
   note: string | null;
   onPrefs: (prefs: Prefs) => void;
   onHear: (text: string) => void;
+  onHearSlow: (text: string) => void;
   onBack: () => void;
 }) {
   return (
@@ -254,20 +257,35 @@ function Review({
         <VoiceControls prefs={prefs} onChange={onPrefs} note={note} />
       </div>
       <ul className="grid gap-2">
-        {items.map((item) => (
-          <li className="check-row review-row" key={item.id}>
-            <span className="min-w-0 flex-1 break-words">{item.body}</span>
-            <button
-              type="button"
-              className="btn btn-secondary shrink-0"
-              aria-label={`Hear ${item.body}`}
-              onClick={() => onHear(item.body)}
-            >
-              <VolumeIcon className="size-5" />
-              Hear
-            </button>
-          </li>
-        ))}
+        {items.map((item) => {
+          const isSentence = splitSpeechWords(item.body).length > 1;
+          return (
+            <li className="check-row review-row" key={item.id}>
+              <span className="min-w-0 flex-1 break-words">{item.body}</span>
+              <div className="flex shrink-0 gap-2">
+                {isSentence ? (
+                  <button
+                    type="button"
+                    className="btn btn-ghost shrink-0"
+                    aria-label={`Hear ${item.body} word by word`}
+                    onClick={() => onHearSlow(item.body)}
+                  >
+                    Slow
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  className="btn btn-secondary shrink-0"
+                  aria-label={`Hear ${item.body}`}
+                  onClick={() => onHear(item.body)}
+                >
+                  <VolumeIcon className="size-5" />
+                  Hear
+                </button>
+              </div>
+            </li>
+          );
+        })}
       </ul>
     </div>
   );
