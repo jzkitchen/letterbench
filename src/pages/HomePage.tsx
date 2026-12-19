@@ -8,7 +8,7 @@ import { summarize } from "../lib/sessions";
 import { syncNow } from "../lib/sync-client";
 import type { HomeData } from "../lib/types";
 
-const INITIAL_RECENT_COUNT = 20;
+const INITIAL_RECENT_COUNT = 10;
 
 export function HomePage() {
   const [tick, setTick] = useState(0);
@@ -78,7 +78,7 @@ export function HomePage() {
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
               <h1 className="font-display text-4xl font-medium tracking-tight">Your sets</h1>
-              <p className="text-sm text-muted">Kept on this device. A sample round is not saved.</p>
+              <p className="text-sm text-muted">Saved on this device and synced online. A sample round is not saved.</p>
             </div>
             <Link to="/sets/new" className="btn btn-primary">
               New set
