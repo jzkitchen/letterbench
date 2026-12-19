@@ -159,6 +159,7 @@ function scoreVoice(voice: SpeechSynthesisVoice, gender: Gender, accent: Accent)
   else if (heard && heard !== gender) score -= 35;
   if (gender === "male" && matchesAny(voice, PREFERRED_MALE)) score += 24;
   if (gender === "male" && matchesAny(voice, OLD_MALE)) score -= 80;
+  if (voice.localService) score += 8;
   if (voice.default) score += 1;
   return score;
 }
@@ -213,32 +214,118 @@ export function voiceNote(choice: VoiceChoice, hasVoices: boolean): string | nul
   return null;
 }
 
+export function splitSpeechWords(text: string): string[] {
+  return text
+    .trim()
+    .split(/\s+/)
+    .map((token) => token.replace(/^[^a-zA-Z0-9]+|[^a-zA-Z0-9]+$/g, ""))
+    .filter((token) => token.length > 0);
+}
+
+export function wordPauseMs(rate: number): number {
+  const clamped = Number.isFinite(rate) ? Math.min(1.3, Math.max(0.4, rate)) : 0.85;
+  return Math.round(450 + (1.3 - clamped) * 350);
+}
+
 let speakToken = 0;
+let activeTimer: number | null = null;
+let activeUtterance: SpeechSynthesisUtterance | null = null;
+
+function clearActivePlayback(): void {
+  if (activeTimer != null) {
+    window.clearTimeout(activeTimer);
+    activeTimer = null;
+  }
+  if (activeUtterance) {
+    activeUtterance.onend = null;
+    activeUtterance.onerror = null;
+    activeUtterance = null;
+  }
+}
 
 export function cancelSpeech(): void {
   speakToken += 1;
-  if (typeof window !== "undefined" && window.speechSynthesis) window.speechSynthesis.cancel();
+  if (typeof window === "undefined") return;
+  clearActivePlayback();
+  if (window.speechSynthesis) window.speechSynthesis.cancel();
+}
+
+function buildUtterance(
+  text: string,
+  prefs: Prefs,
+  voices: SpeechSynthesisVoice[],
+  choice: VoiceChoice,
+): SpeechSynthesisUtterance {
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.lang = prefs.accent === "uk" ? "en-GB" : "en-US";
+  utterance.rate = prefs.rate;
+  utterance.pitch = choice.pitch;
+  utterance.volume = 1;
+  if (choice.voice) {
+    const live = voices.find(
+      (voice) => voice.name === choice.voice?.name && voice.voiceURI === choice.voice?.voiceURI,
+    );
+    if (live) utterance.voice = live;
+  }
+  return utterance;
 }
 
 export function speak(text: string, prefs: Prefs, voices: SpeechSynthesisVoice[] = []): void {
   if (typeof window === "undefined" || !window.speechSynthesis) return;
   const synth = window.speechSynthesis;
-  const token = ++speakToken;
-  synth.cancel();
+  cancelSpeech();
+  const token = speakToken;
   const choice = chooseVoice(voices, prefs);
-  window.setTimeout(() => {
+  activeTimer = window.setTimeout(() => {
+    activeTimer = null;
     if (token !== speakToken) return;
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = prefs.accent === "uk" ? "en-GB" : "en-US";
-    utterance.rate = prefs.rate;
-    utterance.pitch = choice.pitch;
-    utterance.volume = 1;
-    if (choice.voice) {
-      const live = voices.find(
-        (voice) => voice.name === choice.voice?.name && voice.voiceURI === choice.voice?.voiceURI,
-      );
-      if (live) utterance.voice = live;
-    }
+    const utterance = buildUtterance(text, prefs, voices, choice);
+    activeUtterance = utterance;
+    utterance.onend = () => {
+      if (token === speakToken) activeUtterance = null;
+    };
+    utterance.onerror = () => {
+      if (token === speakToken) activeUtterance = null;
+    };
     synth.speak(utterance);
   }, 60);
+}
+
+export function speakWordByWord(text: string, prefs: Prefs, voices: SpeechSynthesisVoice[] = []): void {
+  const words = splitSpeechWords(text);
+  if (words.length <= 1) {
+    speak(text, prefs, voices);
+    return;
+  }
+  if (typeof window === "undefined" || !window.speechSynthesis) return;
+  const synth = window.speechSynthesis;
+  cancelSpeech();
+  const token = speakToken;
+  const choice = chooseVoice(voices, prefs);
+  const pauseMs = wordPauseMs(prefs.rate);
+
+  const playAt = (index: number) => {
+    activeTimer = null;
+    if (token !== speakToken || index >= words.length) {
+      activeUtterance = null;
+      return;
+    }
+    const word = words[index] ?? "";
+    const utterance = buildUtterance(word, prefs, voices, choice);
+    // Keep a module-level reference so Safari does not garbage-collect the utterance before onend fires.
+    activeUtterance = utterance;
+    utterance.onend = () => {
+      if (token !== speakToken) return;
+      activeUtterance = null;
+      if (index + 1 < words.length) {
+        activeTimer = window.setTimeout(() => playAt(index + 1), pauseMs);
+      }
+    };
+    utterance.onerror = () => {
+      if (token === speakToken) activeUtterance = null;
+    };
+    synth.speak(utterance);
+  };
+
+  activeTimer = window.setTimeout(() => playAt(0), 60);
 }

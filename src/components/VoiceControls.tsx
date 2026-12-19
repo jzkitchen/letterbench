@@ -1,5 +1,5 @@
 import type { Accent, Gender, Prefs } from "../lib/types";
-import { clampRate } from "../lib/prefs";
+import { clampRate, MAX_RATE, MIN_RATE } from "../lib/prefs";
 
 export function VoiceControls({
   prefs,
@@ -51,8 +51,8 @@ export function VoiceControls({
         <input
           className="h-11 w-full"
           type="range"
-          min={0.6}
-          max={1.3}
+          min={MIN_RATE}
+          max={MAX_RATE}
           step={0.05}
           value={prefs.rate}
           aria-valuetext={`${prefs.rate.toFixed(2)} times`}

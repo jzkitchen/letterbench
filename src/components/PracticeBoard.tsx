@@ -4,7 +4,7 @@ import { ResultSheet } from "./ResultSheet";
 import { VoiceControls } from "./VoiceControls";
 import { formatDuration } from "../lib/format";
 import { buildPuzzle, letterCount, type Slot } from "../lib/puzzle";
-import { cancelSpeech, chooseVoice, speak, voiceNote } from "../lib/speech";
+import { cancelSpeech, chooseVoice, speak, speakWordByWord, splitSpeechWords, voiceNote } from "../lib/speech";
 import { useVoices } from "../lib/useVoices";
 import type { Attempt, AttemptResponse, Prefs } from "../lib/types";
 
@@ -105,6 +105,7 @@ function ItemRound({
   const byId = new Map(puzzle.tiles.map((tile) => [tile.id, tile.char]));
   const letters = selected.map((id) => byId.get(id) ?? "");
   const choice = chooseVoice(voices, prefs);
+  const isSentence = splitSpeechWords(item.prompt).length > 1;
 
   function toggleTile(id: string) {
     if (phase !== "answering") return;
@@ -153,10 +154,27 @@ function ItemRound({
         <div className="h-full bg-accent" style={{ width: `${(index / total) * 100}%` }} />
       </div>
       <VoiceControls prefs={prefs} onChange={onPrefs} note={ready ? voiceNote(choice, voices.length > 0) : null} />
-      <button type="button" className="btn btn-primary w-full" onClick={() => speak(item.prompt, prefs, voices)}>
-        <VolumeIcon className="size-5" />
-        Listen
-      </button>
+      {isSentence ? (
+        <div className="grid gap-2 sm:grid-cols-2">
+          <button type="button" className="btn btn-primary w-full" onClick={() => speak(item.prompt, prefs, voices)}>
+            <VolumeIcon className="size-5" />
+            Listen
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary w-full"
+            onClick={() => speakWordByWord(item.prompt, prefs, voices)}
+          >
+            <VolumeIcon className="size-5" />
+            Word by word
+          </button>
+        </div>
+      ) : (
+        <button type="button" className="btn btn-primary w-full" onClick={() => speak(item.prompt, prefs, voices)}>
+          <VolumeIcon className="size-5" />
+          Listen
+        </button>
+      )}
       <div className="panel grid gap-5">
         <Blanks slots={puzzle.slots} letters={letters} phase={phase} />
         <div className="tile-grid" aria-label="Letter tiles">
