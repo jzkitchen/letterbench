@@ -224,7 +224,7 @@ export function splitSpeechWords(text: string): string[] {
 
 export function wordPauseMs(rate: number): number {
   const clamped = Number.isFinite(rate) ? Math.min(1.3, Math.max(0.4, rate)) : 0.85;
-  return Math.round(450 + (1.3 - clamped) * 350);
+  return Math.round(800 + (1.3 - clamped) * 700);
 }
 
 let speakToken = 0;
