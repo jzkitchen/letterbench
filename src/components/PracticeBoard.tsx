@@ -4,7 +4,17 @@ import { ResultSheet } from "./ResultSheet";
 import { VoiceControls } from "./VoiceControls";
 import { formatDuration } from "../lib/format";
 import { buildPuzzle, letterCount, type Slot } from "../lib/puzzle";
-import { cancelSpeech, chooseVoice, speak, speakWordByWord, splitSpeechWords, voiceNote } from "../lib/speech";
+import {
+  cancelSpeech,
+  chooseVoice,
+  pauseWordByWord,
+  resumeWordByWord,
+  speak,
+  speakWordByWord,
+  splitSpeechWords,
+  voiceNote,
+  type WordPlaybackStatus,
+} from "../lib/speech";
 import { useVoices } from "../lib/useVoices";
 import type { Attempt, AttemptResponse, Prefs } from "../lib/types";
 
@@ -79,6 +89,7 @@ function ItemRound({
   const [feedback, setFeedback] = useState<Extract<AttemptResponse, { ok: true }> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [wordStatus, setWordStatus] = useState<WordPlaybackStatus>({ kind: "idle" });
   const started = useRef(Date.now());
   const [now, setNow] = useState(() => Date.now());
   const prefsRef = useRef(prefs);
@@ -131,6 +142,7 @@ function ItemRound({
       setFeedback(result);
       setPhase("feedback");
       setSaving(false);
+      cancelSpeech();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Couldn't save this answer.");
       setSaving(false);
@@ -163,10 +175,19 @@ function ItemRound({
           <button
             type="button"
             className="btn btn-secondary w-full"
-            onClick={() => speakWordByWord(item.prompt, prefs, voices)}
+            aria-pressed={wordStatus.kind !== "idle"}
+            onClick={() => {
+              if (wordStatus.kind === "playing") pauseWordByWord();
+              else if (wordStatus.kind === "paused") resumeWordByWord(prefs, voices);
+              else speakWordByWord(item.prompt, prefs, voices, setWordStatus);
+            }}
           >
             <VolumeIcon className="size-5" />
-            Word by word
+            {wordStatus.kind === "playing"
+              ? `Pause (${wordStatus.index + 1}/${wordStatus.total})`
+              : wordStatus.kind === "paused"
+                ? `Resume (${wordStatus.nextIndex + 1}/${wordStatus.total})`
+                : "Word by word"}
           </button>
         </div>
       ) : (
