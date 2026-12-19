@@ -1,5 +1,16 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cancelSpeech, chooseVoice, speakWordByWord, splitSpeechWords, voiceNote, wordPauseMs } from "./speech";
+import {
+  cancelSpeech,
+  chooseVoice,
+  pauseWordByWord,
+  resumeWordByWord,
+  speak,
+  speakWordByWord,
+  splitSpeechWords,
+  voiceNote,
+  wordPauseMs,
+  type WordPlaybackStatus,
+} from "./speech";
 import type { Prefs } from "./types";
 
 function voice(name: string, lang: string, isDefault = false, localService = true): SpeechSynthesisVoice {
@@ -133,5 +144,71 @@ describe("word-by-word speech", () => {
     vi.advanceTimersByTime(2000);
     expect(spoken.map((u) => u.text)).toEqual(["I", "like"]);
     expect(cancel).toHaveBeenCalled();
+  });
+
+  it("pauses during silence to resume at next word, and repeats interrupted word when paused mid-speech", () => {
+    vi.useFakeTimers();
+    const spoken: Array<{ text: string; rate: number; onend: (() => void) | null; onerror: (() => void) | null }> = [];
+    const statuses: WordPlaybackStatus[] = [];
+
+    class FakeUtterance {
+      text: string;
+      lang = "";
+      rate = 1;
+      pitch = 1;
+      volume = 1;
+      voice: SpeechSynthesisVoice | null = null;
+      onend: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      constructor(text: string) {
+        this.text = text;
+      }
+    }
+
+    vi.stubGlobal("SpeechSynthesisUtterance", FakeUtterance);
+    vi.stubGlobal("window", {
+      setTimeout: globalThis.setTimeout.bind(globalThis),
+      clearTimeout: globalThis.clearTimeout.bind(globalThis),
+      speechSynthesis: {
+        cancel: vi.fn(),
+        speak: (utterance: FakeUtterance) => {
+          spoken.push(utterance);
+        },
+      },
+    });
+
+    const slowPrefs: Prefs = { gender: "female", accent: "us", rate: 0.6 };
+    const slowerPrefs: Prefs = { gender: "female", accent: "us", rate: 0.4 };
+    const voices = [voice("Samantha", "en-US")];
+
+    speakWordByWord("I like books", slowPrefs, voices, (status) => statuses.push(status));
+    vi.advanceTimersByTime(60);
+    expect(statuses.at(-1)).toEqual({ kind: "playing", index: 0, total: 3 });
+
+    // Finish word 0 ("I"), then pause during the inter-word silence -> should resume at word 1 ("like").
+    spoken[0]?.onend?.();
+    pauseWordByWord();
+    expect(statuses.at(-1)).toEqual({ kind: "paused", nextIndex: 1, total: 3 });
+    vi.advanceTimersByTime(3000);
+    expect(spoken).toHaveLength(1);
+
+    // Resume with updated rate -> plays word 1 ("like") at 0.4x.
+    resumeWordByWord(slowerPrefs, voices);
+    vi.advanceTimersByTime(60);
+    expect(spoken.map((u) => u.text)).toEqual(["I", "like"]);
+    expect(spoken[1]?.rate).toBe(0.4);
+    expect(statuses.at(-1)).toEqual({ kind: "playing", index: 1, total: 3 });
+
+    // Pause while word 1 ("like") is still actively speaking -> should repeat word 1 ("like") on resume.
+    pauseWordByWord();
+    expect(statuses.at(-1)).toEqual({ kind: "paused", nextIndex: 1, total: 3 });
+
+    resumeWordByWord(slowerPrefs, voices);
+    vi.advanceTimersByTime(60);
+    expect(spoken.map((u) => u.text)).toEqual(["I", "like", "like"]);
+
+    // Calling speak() resets word-by-word status back to idle.
+    speak("I like books", slowerPrefs, voices);
+    expect(statuses.at(-1)).toEqual({ kind: "idle" });
   });
 });

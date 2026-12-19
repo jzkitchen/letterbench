@@ -227,9 +227,26 @@ export function wordPauseMs(rate: number): number {
   return Math.round(800 + (1.3 - clamped) * 700);
 }
 
+export type WordPlaybackStatus =
+  | { kind: "idle" }
+  | { kind: "playing"; index: number; total: number }
+  | { kind: "paused"; nextIndex: number; total: number };
+
+type WordPlaybackSession = {
+  words: string[];
+  prefs: Prefs;
+  voices: SpeechSynthesisVoice[];
+  currentIndex: number;
+  nextIndex: number;
+  isSpeaking: boolean;
+  paused: boolean;
+  onStatus?: (status: WordPlaybackStatus) => void;
+};
+
 let speakToken = 0;
 let activeTimer: number | null = null;
 let activeUtterance: SpeechSynthesisUtterance | null = null;
+let wordSession: WordPlaybackSession | null = null;
 
 function clearActivePlayback(): void {
   if (activeTimer != null) {
@@ -243,10 +260,20 @@ function clearActivePlayback(): void {
   }
 }
 
+function clearWordSession(): void {
+  const prev = wordSession;
+  wordSession = null;
+  prev?.onStatus?.({ kind: "idle" });
+}
+
 export function cancelSpeech(): void {
   speakToken += 1;
-  if (typeof window === "undefined") return;
+  if (typeof window === "undefined") {
+    wordSession = null;
+    return;
+  }
   clearActivePlayback();
+  clearWordSession();
   if (window.speechSynthesis) window.speechSynthesis.cancel();
 }
 
@@ -291,41 +318,106 @@ export function speak(text: string, prefs: Prefs, voices: SpeechSynthesisVoice[]
   }, 60);
 }
 
-export function speakWordByWord(text: string, prefs: Prefs, voices: SpeechSynthesisVoice[] = []): void {
+function playWordAt(index: number, token: number): void {
+  activeTimer = null;
+  const session = wordSession;
+  if (
+    !session ||
+    session.paused ||
+    token !== speakToken ||
+    index >= session.words.length ||
+    typeof window === "undefined" ||
+    !window.speechSynthesis
+  ) {
+    activeUtterance = null;
+    if (session && !session.paused && index >= session.words.length) clearWordSession();
+    return;
+  }
+
+  const synth = window.speechSynthesis;
+  const word = session.words[index] ?? "";
+  const choice = chooseVoice(session.voices, session.prefs);
+  const pauseMs = wordPauseMs(session.prefs.rate);
+
+  session.currentIndex = index;
+  session.nextIndex = index;
+  session.isSpeaking = true;
+  session.onStatus?.({ kind: "playing", index, total: session.words.length });
+
+  const utterance = buildUtterance(word, session.prefs, session.voices, choice);
+  // Keep a module-level reference so Safari does not garbage-collect the utterance before onend fires.
+  activeUtterance = utterance;
+  utterance.onend = () => {
+    if (token !== speakToken || wordSession !== session || session.paused) return;
+    activeUtterance = null;
+    session.isSpeaking = false;
+    if (index + 1 < session.words.length) {
+      session.nextIndex = index + 1;
+      activeTimer = window.setTimeout(() => playWordAt(index + 1, token), pauseMs);
+    } else {
+      clearWordSession();
+    }
+  };
+  utterance.onerror = () => {
+    if (token !== speakToken || wordSession !== session) return;
+    activeUtterance = null;
+    session.isSpeaking = false;
+    clearWordSession();
+  };
+  synth.speak(utterance);
+}
+
+export function speakWordByWord(
+  text: string,
+  prefs: Prefs,
+  voices: SpeechSynthesisVoice[] = [],
+  onStatus?: (status: WordPlaybackStatus) => void,
+): void {
   const words = splitSpeechWords(text);
   if (words.length <= 1) {
     speak(text, prefs, voices);
     return;
   }
   if (typeof window === "undefined" || !window.speechSynthesis) return;
-  const synth = window.speechSynthesis;
   cancelSpeech();
   const token = speakToken;
-  const choice = chooseVoice(voices, prefs);
-  const pauseMs = wordPauseMs(prefs.rate);
-
-  const playAt = (index: number) => {
-    activeTimer = null;
-    if (token !== speakToken || index >= words.length) {
-      activeUtterance = null;
-      return;
-    }
-    const word = words[index] ?? "";
-    const utterance = buildUtterance(word, prefs, voices, choice);
-    // Keep a module-level reference so Safari does not garbage-collect the utterance before onend fires.
-    activeUtterance = utterance;
-    utterance.onend = () => {
-      if (token !== speakToken) return;
-      activeUtterance = null;
-      if (index + 1 < words.length) {
-        activeTimer = window.setTimeout(() => playAt(index + 1), pauseMs);
-      }
-    };
-    utterance.onerror = () => {
-      if (token === speakToken) activeUtterance = null;
-    };
-    synth.speak(utterance);
+  wordSession = {
+    words,
+    prefs,
+    voices,
+    currentIndex: 0,
+    nextIndex: 0,
+    isSpeaking: false,
+    paused: false,
+    onStatus,
   };
+  activeTimer = window.setTimeout(() => playWordAt(0, token), 60);
+}
 
-  activeTimer = window.setTimeout(() => playAt(0), 60);
+export function pauseWordByWord(): void {
+  const session = wordSession;
+  if (!session || session.paused || typeof window === "undefined") return;
+  const resumeIndex = session.isSpeaking ? session.currentIndex : session.currentIndex + 1;
+  if (resumeIndex >= session.words.length) {
+    cancelSpeech();
+    return;
+  }
+  speakToken += 1;
+  clearActivePlayback();
+  session.isSpeaking = false;
+  session.paused = true;
+  session.nextIndex = resumeIndex;
+  if (window.speechSynthesis) window.speechSynthesis.cancel();
+  session.onStatus?.({ kind: "paused", nextIndex: resumeIndex, total: session.words.length });
+}
+
+export function resumeWordByWord(prefs?: Prefs, voices?: SpeechSynthesisVoice[]): void {
+  const session = wordSession;
+  if (!session || !session.paused || typeof window === "undefined" || !window.speechSynthesis) return;
+  if (prefs) session.prefs = prefs;
+  if (voices) session.voices = voices;
+  session.paused = false;
+  const token = ++speakToken;
+  const index = session.nextIndex;
+  activeTimer = window.setTimeout(() => playWordAt(index, token), 60);
 }
